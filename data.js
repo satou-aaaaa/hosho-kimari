@@ -63,6 +63,15 @@
     const wrong = pickN(R, [...new Set(pool)].filter((x) => x !== ans), nOpt(lv) - 1);
     return shuffle(R, [ans, ...wrong]);
   }
+  // 数の選び肢：正解より小さい選び肢の数を同じ割合で決める（正解がいつも大きさの真ん中にならない。cands は [字, 大きさ, 必ず入れるなら true]）
+  function chooseBal(R, lv, ans, cands) {
+    const n = nOpt(lv) - 1, seen = new Set([ans[1]]), c = [];
+    for (const x of cands) if (!seen.has(x[1])) { seen.add(x[1]); c.push(x); }
+    const lo = c.filter((x) => x[1] < ans[1]), hi = c.filter((x) => x[1] > ans[1]), mlo = lo.filter((x) => x[2]), mhi = hi.filter((x) => x[2]);
+    const a = Math.max(mlo.length, n - hi.length), b = Math.min(n - mhi.length, lo.length), s = a + ri(R, 0, Math.max(0, b - a));
+    const take = (arr, must, k) => [...must, ...pickN(R, arr.filter((x) => !x[2]), k - must.length)];
+    return shuffle(R, [ans[0], ...take(lo, mlo, s).map((x) => x[0]), ...take(hi, mhi, n - s).map((x) => x[0])]);
+  }
   const man = (n) => (n >= 10000 ? `${Math.floor(n / 10000)}万${n % 10000 ? n % 10000 : ""}円` : `${n}円`);
   const pick = (R, a) => a[ri(R, 0, a.length - 1)];
   const AMT = [300000, 500000, 600000, 1000000, 1200000, 2000000, 3000000];
@@ -113,13 +122,13 @@
   K("ninzu", 1, "nannin", "nannin", "保証人の人数で割る", "連帯ではない保証人は、人数で等しく分けます。", "連帯ではない保証人が何人かいるときは、借金を人数で等しく分けた額を、それぞれ負います。",
     "数人の保証人がある場合には、第427条を適用し、各保証人は等しい割合で義務を負います（民法 第456条）。", ["m456"],
     (R, lv) => { const w = ri(R, 0, 3), d = ri(R, 0, 3), n = pick(R, [2, 3, 4]), x = pick(R, [1200000, 2400000, 3600000, 6000000]), ans = man(x / n),
-        o = choose(R, lv, ans, [man(x), ...[2, 3, 4, 6].filter((k) => k !== n).map((k) => man(x / k))]);
+        o = chooseBal(R, lv, [ans, x / n], [x, x * 3 / 4, x * 2 / 3, x / 2, x / 3, x / 4, x / 5, x / 6, x / 8, x / 10, x / 12].map((y) => [man(y), y]));
       return { q: `${DEB[d]}の借金${man(x)}に、${WHO[w]}をふくめて${n}人が保証人（みな連帯ではない）になった。${WHO[w]}が負うのはいくら？`, opts: o, ans, v: `${x}.${n}.${d}.${w}:${o.join(".")}`, a: { x, n } }; });
   K("kyusho", 1, "nannin", "nannin", "立て替えた分を本人に請求", "出した額と、消えた借金の少ないほうです。", "頼まれて保証人になった人が代わりに払ったら、本人に請求できます。出した財産が借金より多いときは、消えた借金の額までです。",
     "委託を受けた保証人が債務の消滅行為をしたときは、支出した財産の額（消滅した債務の額を超えるときはその額）の求償権を有します（民法 第459条第1項）。", ["m459"],
     (R, lv) => { const w = ri(R, 0, 3), d = ri(R, 0, 3), debt = pick(R, [300000, 500000, 800000]), give = debt + pick(R, [-100000, 0, 100000, 200000]), cash = give === debt || R() < 0.5,
         how = give < debt ? `${man(give)}を払い、借金のうち${man(give)}分が消えた` : `${man(give)}の値打ちの車をわたし、借金${man(debt)}が全部消えた`, ans = man(Math.min(give, debt)),
-        o = choose(R, lv, ans, [man(give), man(debt), man(Math.max(give, debt) + 100000), man(Math.min(give, debt) / 2), "0円"]);
+        o = chooseBal(R, lv, [ans, Math.min(give, debt)], [0, Math.min(give, debt) / 2, Math.min(give, debt) - 100000, Math.min(give, debt) - 50000, give, debt, Math.max(give, debt) + 100000, Math.min(give, debt) + 50000, Math.min(give, debt) + 200000].filter((y) => y >= 0).map((y) => [y ? man(y) : "0円", y]));
       return { q: `${WHO[w]}は${DEB[d]}に頼まれて保証人になった。${DEB[d]}の代わりに${how}。${DEB[d]}に請求できるのは？`, opts: o, ans, v: `${debt}.${give}.${cash ? 1 : 0}.${d}.${w}:${o.join(".")}`, a: { debt, give } }; });
   K("kazou", 1, "keiyaku", "keiyaku", "あとで重くしても保証は増えない", "保証人の知らない約束で、負担は増えません。", "保証の契約のあとで、本人と貸した人が借金の条件を重くしても、保証人の負担は重くなりません。",
     "主たる債務の目的又は態様が保証契約の締結後に加重されたときであっても、保証人の負担は加重されません（民法 第448条第2項）。", ["m448"],
@@ -129,12 +138,12 @@
   K("kakutei5", 1, "ne", "ne", "元本確定期日は5年まで", "5年をこえて決めると、その決めは効力がありません。", "借金の根保証で、元本確定期日を契約から5年より後に決めても効力がなく、そのときは3年になります。",
     "個人貸金等根保証契約の元本確定期日が締結の日から5年を経過する日より後と定められているときは効力を生じず、その場合は締結の日から3年を経過する日とします（民法 第465条の3）。", ["m465c"],
     (R, lv) => { const w = ri(R, 0, 3), d = ri(R, 0, 3), n = pick(R, [2, 3, 4, 6, 7, 10]), ans = n <= 5 ? `${n}年後` : "3年後",
-        o = choose(R, lv, ans, [`${n}年後`, "3年後", "5年後", "10年後", "1年後"]);
+        o = chooseBal(R, lv, [ans, n <= 5 ? n : 3], [["半年後", 0.5], ["2年半後", 2.5], ...[1, 2, 3, 4, 5, 6, 7, 8, 10, 15].map((y) => [`${y}年後`, y])]);
       return { q: `${WHO[w]}は${DEB[d]}の借金をまとめて保証する根保証（極度額あり）を結び、元本確定期日を契約の${n}年後と決めた。元本確定期日はいつ？`, opts: o, ans, v: `${n}.${d}.${w}:${o.join(".")}`, a: { n } }; });
   K("nashi3", 1, "ne", "ne", "決めなければ3年", "元本確定期日を決めなかったら、3年です。", "借金の根保証で元本確定期日を決めなかったときは、契約から3年が元本確定期日です。",
     "個人貸金等根保証契約において元本確定期日の定めがない場合には、その元本確定期日は、締結の日から3年を経過する日とします（民法 第465条の3第2項）。", ["m465c"],
     (R, lv) => { const w = ri(R, 0, 3), d = ri(R, 0, 3), lim = pick(R, AMT), ans = "3年後",
-        o = choose(R, lv, ans, ["5年後", "1年後", "10年後", "ずっと続く"]);
+        o = chooseBal(R, lv, [ans, 3], [["半年後", 0.5], ["2年半後", 2.5], ["ずっと続く", 1e9], ...[1, 2, 4, 5, 6, 7, 8, 10].map((y) => [`${y}年後`, y])]);
       return { q: `${WHO[w]}は${DEB[d]}の借金をまとめて保証する根保証（極度額${man(lim)}）を結び、元本確定期日は決めなかった。元本確定期日はいつ？`, opts: o, ans, v: `${lim}.${d}.${w}:${o.join(".")}`, a: {} }; });
   K("shibo", 1, "ne", "ne", "亡くなると元本が決まる", "本人か保証人が亡くなると、元本が確定します。", "根保証では、本人か保証人が亡くなると元本が確定し、そのあとの新しい借金は保証にふくみません。",
     "主たる債務者又は保証人が死亡したときは、個人根保証契約における主たる債務の元本は確定します（民法 第465条の4第1項第3号）。", ["m465d"],
@@ -184,7 +193,7 @@
   K("kyokugaku", 2, "ne", "ne", "根保証は極度額まで", "元本・利息・損害金を合わせて、極度額までです。", "根保証人は、元本・利息・損害金などを合わせた額を、極度額を上限として払う責任があります。",
     "個人根保証契約の保証人は、主たる債務の元本、利息、違約金、損害賠償などの全部について、極度額を限度として履行する責任を負います（民法 第465条の2第1項）。", ["m465b"],
     (R, lv) => { const w = ri(R, 0, 3), d = ri(R, 0, 3), lim = pick(R, [500000, 1000000, 2000000]), p = pick(R, [300000, 400000, 800000, 1500000, 1800000]), it = pick(R, [50000, 100000, 200000]),
-        ans = man(Math.min(lim, p + it)), o = choose(R, lv, ans, [man(p), man(lim), man(p + it), man(p + it + lim), man(Math.max(lim - p, 50000))]);
+        ans = man(Math.min(lim, p + it)), o = chooseBal(R, lv, [ans, Math.min(lim, p + it)], [p, lim, p + it, p + it + lim, Math.max(lim - p, 50000), Math.min(lim, p + it) - 100000, Math.min(lim, p + it) - 50000, Math.min(lim, p + it) / 2, Math.min(lim, p + it) + 50000, Math.min(lim, p + it) + 100000, Math.min(lim, p + it) + 200000].map((y) => [man(y), y]));
       return { q: `${WHO[w]}は${DEB[d]}の借金の根保証人（極度額${man(lim)}）。元本が確定し、元本${man(p)}と利息・損害金${man(it)}が残った。${WHO[w]}が払う責任はいくらまで？`, opts: o, ans, v: `${lim}.${p}.${it}.${d}.${w}:${o.join(".")}`, a: { lim, p, it } }; });
   const KNOW = [["貸した人は、そのうそを知っていた", 1], ["貸した人は、うそに気づくことができた", 1], ["貸した人は、うそを知らず、気づくこともできなかった", 0]];
   K("uso", 2, "jigyo", "jigyo", "本人が財産のことでうそを言ったら", "貸した人が、うそを知っていたかを見ます。", "本人が財産や借金のことでうそを言って保証を頼み、貸した人がうそを知っていたか知ることができたなら、保証を取り消せます。",
